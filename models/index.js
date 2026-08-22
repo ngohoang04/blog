@@ -19,8 +19,8 @@ Tag.belongsToMany(Post, { through: 'PostTags' });
 Post.hasMany(Comment, { foreignKey: 'postId' });
 Comment.belongsTo(Post, { foreignKey: 'postId' });
 
-User.hasMany(Comment, { foreignKey: 'userId' });
-Comment.belongsTo(User, { foreignKey: 'userId' });
+User.hasMany(Comment, { foreignKey: { name: 'userId', allowNull: true } });
+Comment.belongsTo(User, { foreignKey: { name: 'userId', allowNull: true } });
 
 Comment.hasMany(Comment, { as: 'replies', foreignKey: 'parentId' });
 Comment.belongsTo(Comment, { as: 'parent', foreignKey: 'parentId' });

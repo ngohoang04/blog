@@ -19,6 +19,24 @@ export const verifyToken = async (req, res, next) => {
   }
 };
 
+// Optional auth: if token exists, attach user; if not, continue as guest
+export const optionalAuth = async (req, res, next) => {
+  try {
+    let token = req.headers.authorization;
+    if (token && token.startsWith('Bearer ')) {
+      token = token.split(' ')[1];
+    }
+    if (token) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      req.user = await User.findByPk(decoded.id);
+    }
+  } catch (error) {
+    // Token invalid — treat as guest
+    req.user = null;
+  }
+  next();
+};
+
 export const isAdmin = (req, res, next) => {
   if (req.user && req.user.role === 'admin') {
     next();
