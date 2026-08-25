@@ -96,7 +96,20 @@ app.use(errorHandler);
 // ===== Start Server =====
 const PORT = process.env.PORT || 5000;
 
-sequelize.sync().then(() => {
+// Manually add new columns if they don't exist (TiDB doesn't support alter sync)
+async function migrateDatabase() {
+  const qi = sequelize.getQueryInterface();
+  const commentCols = await qi.describeTable('Comments').catch(() => null);
+  if (commentCols && !commentCols.guestName) {
+    console.log('Adding guestName/guestEmail columns to Comments...');
+    await qi.addColumn('Comments', 'guestName', { type: 'VARCHAR(255)', allowNull: true }).catch(() => {});
+    await qi.addColumn('Comments', 'guestEmail', { type: 'VARCHAR(255)', allowNull: true }).catch(() => {});
+    console.log('Columns added.');
+  }
+}
+
+sequelize.sync().then(async () => {
+  await migrateDatabase().catch(err => console.log('Migration note:', err.message));
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on port ${PORT}`);
   });

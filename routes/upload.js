@@ -29,10 +29,13 @@ router.post('/', verifyToken, isAuthor, upload.single('image'), async (req, res,
   try {
     if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
 
+    console.log('Uploading file:', req.file.originalname, req.file.mimetype, req.file.size, 'bytes');
     const result = await uploadToCloudinary(req.file.buffer);
+    console.log('Upload success:', result.secure_url);
     res.json({ url: result.secure_url });
   } catch (error) {
-    next(error);
+    console.error('Upload error:', error.message || error);
+    res.status(500).json({ message: 'Upload failed: ' + (error.message || 'Unknown error') });
   }
 });
 

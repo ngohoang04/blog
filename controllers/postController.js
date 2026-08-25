@@ -8,17 +8,26 @@ export const getAllPosts = async (req, res, next) => {
     const offset = (page - 1) * limit;
     
     let where = {};
+    // If user is admin/author, show all posts (including drafts)
+    // Otherwise, show only published posts
     if (!req.user || req.user.role === 'reader') {
       where.status = 'published';
     }
     
+    // Allow admin/author to filter by status
     if (req.query.status && req.user && req.user.role !== 'reader') {
       where.status = req.query.status;
     }
 
     let categoryInclude = { model: Category, through: { attributes: [] } };
     if (req.query.category) {
-      categoryInclude.where = { slug: req.query.category };
+      // Support both slug (lowercase) and name (capitalized)
+      categoryInclude.where = {
+        [Op.or]: [
+          { slug: req.query.category.toLowerCase() },
+          { name: req.query.category }
+        ]
+      };
     }
 
     const { count, rows } = await Post.findAndCountAll({
@@ -55,21 +64,60 @@ export const getPostBySlug = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
+// Get post by ID (for admin editing)
+export const getPostById = async (req, res, next) => {
+  try {
+    const post = await Post.findByPk(req.params.id, {
+      include: [
+        { model: User, attributes: ['id', 'username', 'avatar'] },
+        { model: Category, through: { attributes: [] } },
+        { model: Tag, through: { attributes: [] } }
+      ]
+    });
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+    res.json(post);
+  } catch (error) { next(error); }
+};
+
+// Helper: find or create category by name
+const findOrCreateCategory = async (categoryName) => {
+  if (!categoryName) return null;
+  const [category] = await Category.findOrCreate({
+    where: { name: categoryName },
+    defaults: { name: categoryName }
+  });
+  return category;
+};
+
 export const createPost = async (req, res, next) => {
   try {
-    const { title, content, excerpt, thumbnail, status, readTime, categories, tags } = req.body;
+    const { title, content, excerpt, thumbnail, status, readTime, category, categories, tags } = req.body;
     const post = await Post.create({
       title, content, excerpt, thumbnail, status, readTime, userId: req.user.id
     });
     
-    if (categories && categories.length > 0) {
+    // Handle category - support both single string "category" and array "categories"
+    if (category && typeof category === 'string') {
+      const cat = await findOrCreateCategory(category);
+      if (cat) await post.setCategories([cat.id]);
+    } else if (categories && categories.length > 0) {
       await post.setCategories(categories);
     }
+
     if (tags && tags.length > 0) {
       await post.setTags(tags);
     }
     
-    res.status(201).json(post);
+    // Return post with associations
+    const fullPost = await Post.findByPk(post.id, {
+      include: [
+        { model: User, attributes: ['id', 'username', 'avatar'] },
+        { model: Category, through: { attributes: [] } },
+        { model: Tag, through: { attributes: [] } }
+      ]
+    });
+    
+    res.status(201).json(fullPost);
   } catch (error) { next(error); }
 };
 
@@ -78,13 +126,29 @@ export const updatePost = async (req, res, next) => {
     const post = await Post.findByPk(req.params.id);
     if (!post) return res.status(404).json({ message: 'Post not found' });
     
-    const { title, content, excerpt, thumbnail, status, readTime, categories, tags } = req.body;
+    const { title, content, excerpt, thumbnail, status, readTime, category, categories, tags } = req.body;
     await post.update({ title, content, excerpt, thumbnail, status, readTime });
     
-    if (categories) await post.setCategories(categories);
+    // Handle category - support both single string and array
+    if (category && typeof category === 'string') {
+      const cat = await findOrCreateCategory(category);
+      if (cat) await post.setCategories([cat.id]);
+    } else if (categories) {
+      await post.setCategories(categories);
+    }
+
     if (tags) await post.setTags(tags);
     
-    res.json(post);
+    // Return post with associations
+    const fullPost = await Post.findByPk(post.id, {
+      include: [
+        { model: User, attributes: ['id', 'username', 'avatar'] },
+        { model: Category, through: { attributes: [] } },
+        { model: Tag, through: { attributes: [] } }
+      ]
+    });
+    
+    res.json(fullPost);
   } catch (error) { next(error); }
 };
 
