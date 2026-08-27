@@ -6,6 +6,7 @@ import Tag from './Tag.js';
 import Comment from './Comment.js';
 import Project from './Project.js';
 import Contact from './Contact.js';
+import SiteSetting from './SiteSetting.js';
 
 User.hasMany(Post, { foreignKey: 'userId' });
 Post.belongsTo(User, { foreignKey: 'userId' });
@@ -25,4 +26,4 @@ Comment.belongsTo(User, { foreignKey: { name: 'userId', allowNull: true } });
 Comment.hasMany(Comment, { as: 'replies', foreignKey: 'parentId' });
 Comment.belongsTo(Comment, { as: 'parent', foreignKey: 'parentId' });
 
-export { sequelize, User, Post, Category, Tag, Comment, Project, Contact };
+export { sequelize, User, Post, Category, Tag, Comment, Project, Contact, SiteSetting };

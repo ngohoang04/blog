@@ -91,9 +91,10 @@ const findOrCreateCategory = async (categoryName) => {
 
 export const createPost = async (req, res, next) => {
   try {
-    const { title, content, excerpt, thumbnail, status, readTime, category, categories, tags } = req.body;
+    const { title, content, excerpt, thumbnail, status, readTime, category, categories, tags, originalLang, titleAlt, contentAlt, excerptAlt } = req.body;
     const post = await Post.create({
-      title, content, excerpt, thumbnail, status, readTime, userId: req.user.id
+      title, content, excerpt, thumbnail, status, readTime, userId: req.user.id,
+      originalLang, titleAlt, contentAlt, excerptAlt
     });
     
     // Handle category - support both single string "category" and array "categories"
@@ -126,8 +127,8 @@ export const updatePost = async (req, res, next) => {
     const post = await Post.findByPk(req.params.id);
     if (!post) return res.status(404).json({ message: 'Post not found' });
     
-    const { title, content, excerpt, thumbnail, status, readTime, category, categories, tags } = req.body;
-    await post.update({ title, content, excerpt, thumbnail, status, readTime });
+    const { title, content, excerpt, thumbnail, status, readTime, category, categories, tags, originalLang, titleAlt, contentAlt, excerptAlt } = req.body;
+    await post.update({ title, content, excerpt, thumbnail, status, readTime, originalLang, titleAlt, contentAlt, excerptAlt });
     
     // Handle category - support both single string and array
     if (category && typeof category === 'string') {

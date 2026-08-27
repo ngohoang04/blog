@@ -13,6 +13,8 @@ import projectRoutes from './routes/projects.js';
 import commentRoutes from './routes/comments.js';
 import contactRoutes from './routes/contact.js';
 import uploadRoutes from './routes/upload.js';
+import settingsRoutes from './routes/settings.js';
+import translateRoutes from './routes/translate.js';
 
 dotenv.config();
 
@@ -80,6 +82,8 @@ app.use('/api/projects', apiLimiter, projectRoutes);
 app.use('/api/comments', apiLimiter, commentRoutes);
 app.use('/api/contact', apiLimiter, contactRoutes);
 app.use('/api/upload', apiLimiter, uploadRoutes);
+app.use('/api/settings', apiLimiter, settingsRoutes);
+app.use('/api/translate', apiLimiter, translateRoutes);
 
 app.get('/api/stats', apiLimiter, async (req, res, next) => {
   try {
@@ -96,23 +100,57 @@ app.use(errorHandler);
 // ===== Start Server =====
 const PORT = process.env.PORT || 5000;
 
-// Manually add new columns if they don't exist (TiDB doesn't support alter sync)
+// Add new columns BEFORE sync (TiDB doesn't support alter sync)
 async function migrateDatabase() {
-  const qi = sequelize.getQueryInterface();
-  const commentCols = await qi.describeTable('Comments').catch(() => null);
-  if (commentCols && !commentCols.guestName) {
-    console.log('Adding guestName/guestEmail columns to Comments...');
-    await qi.addColumn('Comments', 'guestName', { type: 'VARCHAR(255)', allowNull: true }).catch(() => {});
-    await qi.addColumn('Comments', 'guestEmail', { type: 'VARCHAR(255)', allowNull: true }).catch(() => {});
-    console.log('Columns added.');
+  // Helper: add column only if table exists and column doesn't
+  async function addCol(table, col, type) {
+    try {
+      const [rows] = await sequelize.query(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='${table}' AND COLUMN_NAME='${col}'`
+      );
+      if (rows.length === 0) {
+        await sequelize.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${col}\` ${type}`);
+        console.log(`  Added ${table}.${col}`);
+      }
+    } catch (e) {
+      // Table might not exist yet — sync will create it
+    }
   }
+
+  console.log('Running migrations...');
+  
+  // Comments: guest fields
+  await addCol('Comments', 'guestName', 'VARCHAR(255) NULL');
+  await addCol('Comments', 'guestEmail', 'VARCHAR(255) NULL');
+  
+  // Posts: translation fields
+  await addCol('Posts', 'originalLang', "VARCHAR(2) DEFAULT 'en'");
+  await addCol('Posts', 'titleAlt', 'VARCHAR(255) NULL');
+  await addCol('Posts', 'contentAlt', 'LONGTEXT NULL');
+  await addCol('Posts', 'excerptAlt', 'TEXT NULL');
+  
+  // Projects: thumbnail too short for long URLs
+  try {
+    await sequelize.query('ALTER TABLE `Projects` MODIFY COLUMN `thumbnail` TEXT NULL');
+    console.log('  Projects.thumbnail → TEXT');
+  } catch (e) {}
+  
+  // Posts: thumbnail too short for long URLs  
+  try {
+    await sequelize.query('ALTER TABLE `Posts` MODIFY COLUMN `thumbnail` TEXT NULL');
+    console.log('  Posts.thumbnail → TEXT');
+  } catch (e) {}
+  
+  console.log('Migrations done.');
 }
 
-sequelize.sync().then(async () => {
-  await migrateDatabase().catch(err => console.log('Migration note:', err.message));
+// Run migration FIRST, then sync (so Sequelize doesn't fail on unknown columns)
+migrateDatabase().then(() => {
+  return sequelize.sync();
+}).then(() => {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on port ${PORT}`);
   });
 }).catch(err => {
-  console.error('Unable to connect to the database:', err);
+  console.error('Unable to start:', err);
 });

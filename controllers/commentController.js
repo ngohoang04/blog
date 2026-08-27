@@ -1,5 +1,25 @@
-import { Comment, User } from '../models/index.js';
+import { Comment, User, Post } from '../models/index.js';
 
+// Admin: get all comments across all posts
+export const getAllComments = async (req, res, next) => {
+  try {
+    const comments = await Comment.findAll({
+      include: [
+        { model: User, attributes: ['id', 'username'], required: false },
+        { model: Post, attributes: ['id', 'title', 'slug'] }
+      ],
+      order: [['createdAt', 'DESC']]
+    });
+
+    const formatted = comments.map(c => {
+      const comment = c.toJSON();
+      comment.displayName = comment.User ? comment.User.username : (comment.guestName || 'Anonymous');
+      return comment;
+    });
+
+    res.json(formatted);
+  } catch (error) { next(error); }
+};
 export const getByPost = async (req, res, next) => {
   try {
     const comments = await Comment.findAll({
