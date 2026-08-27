@@ -8,15 +8,18 @@ export const getAllPosts = async (req, res, next) => {
     const offset = (page - 1) * limit;
     
     let where = {};
-    // If user is admin/author, show all posts (including drafts)
-    // Otherwise, show only published posts
-    if (!req.user || req.user.role === 'reader') {
-      where.status = 'published';
-    }
     
-    // Allow admin/author to filter by status
-    if (req.query.status && req.user && req.user.role !== 'reader') {
-      where.status = req.query.status;
+    // Default: only published posts
+    // If admin explicitly requests drafts (via includeDrafts or status query), allow it
+    if (req.query.includeDrafts === 'true' || req.query.status) {
+      if (!req.user || req.user.role === 'reader') {
+        where.status = 'published'; // Unauthorized users still only see published
+      } else if (req.query.status) {
+        where.status = req.query.status;
+      }
+      // If includeDrafts=true and user is admin, don't set where.status (so it returns all)
+    } else {
+      where.status = 'published'; // Public endpoints (homepage) always see published only
     }
 
     let categoryInclude = { model: Category, through: { attributes: [] } };

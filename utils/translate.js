@@ -1,5 +1,4 @@
-// Free translation using MyMemory API (no key needed)
-// Supports chunking for long texts
+import * as cheerio from 'cheerio';
 
 const MYMEMORY_URL = 'https://api.mymemory.translated.net/get';
 
@@ -16,43 +15,56 @@ async function translateChunk(text, from, to) {
   throw new Error(data.responseData?.translatedText || 'Translation failed');
 }
 
-// Split long text into chunks (MyMemory limit ~500 chars per request)
-function splitIntoChunks(text, maxLen = 450) {
-  if (text.length <= maxLen) return [text];
-  
-  const chunks = [];
-  const sentences = text.split(/(?<=[.!?。\n])\s*/);
-  let current = '';
-  
-  for (const sentence of sentences) {
-    if ((current + sentence).length > maxLen && current.length > 0) {
-      chunks.push(current.trim());
-      current = sentence;
-    } else {
-      current += (current ? ' ' : '') + sentence;
-    }
-  }
-  if (current.trim()) chunks.push(current.trim());
-  
-  return chunks;
-}
+export async function translateText(htmlOrText, from = 'en', to = 'vi') {
+  if (!htmlOrText || !htmlOrText.trim()) return '';
 
-// For HTML content: extract text, translate, reconstruct
-// Simple approach: translate the whole HTML (MyMemory preserves tags reasonably well)
-export async function translateText(text, from = 'en', to = 'vi') {
-  if (!text || !text.trim()) return '';
-  
-  const chunks = splitIntoChunks(text);
-  const results = [];
-  
-  for (const chunk of chunks) {
-    // Add small delay between chunks to avoid rate limiting
-    if (results.length > 0) {
-      await new Promise(r => setTimeout(r, 300));
+  // Check if it's likely HTML
+  const isHtml = /<[a-z][\s\S]*>/i.test(htmlOrText);
+
+  if (!isHtml) {
+    // Plain text (like title or excerpt)
+    if (htmlOrText.length < 450) {
+      return await translateChunk(htmlOrText, from, to);
     }
-    const translated = await translateChunk(chunk, from, to);
-    results.push(translated);
+    // Chunk by sentence-ish for long plain text
+    const chunks = htmlOrText.match(/[^.!?\n]+[.!?\n]+/g) || [htmlOrText];
+    let res = '';
+    for (const chunk of chunks) {
+      if (res) await new Promise(r => setTimeout(r, 200)); // Delay
+      const translated = await translateChunk(chunk.trim(), from, to);
+      res += translated + ' ';
+    }
+    return res.trim();
   }
-  
-  return results.join(' ');
+
+  // HTML content (from React Quill)
+  const $ = cheerio.load(htmlOrText, null, false);
+  const textNodes = [];
+
+  $('*').contents().each(function() {
+    if (this.nodeType === 3 && this.nodeValue.trim()) {
+      textNodes.push(this);
+    }
+  });
+
+  // Translate each text node
+  for (const node of textNodes) {
+    const text = node.nodeValue.trim();
+    if (text.length > 450) {
+      // Chunk long text nodes
+      const chunks = text.match(/[^.!?\n]+[.!?\n]+/g) || [text];
+      let translatedText = '';
+      for (const chunk of chunks) {
+        if (translatedText) await new Promise(r => setTimeout(r, 200));
+        translatedText += await translateChunk(chunk.trim(), from, to) + ' ';
+      }
+      $(node).replaceWith(translatedText.trim());
+    } else {
+      await new Promise(r => setTimeout(r, 200));
+      const translated = await translateChunk(text, from, to);
+      $(node).replaceWith(translated);
+    }
+  }
+
+  return $.html();
 }
