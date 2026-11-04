@@ -48,9 +48,9 @@ const allowedOrigins = [
   'http://localhost:4173',            // Vite preview
 ];
 
-// Thêm production URLs nếu có
+// Thêm production URLs nếu có (tự động loại bỏ dấu / ở cuối nếu lỡ nhập thừa)
 if (process.env.FRONTEND_URL) {
-  allowedOrigins.push(process.env.FRONTEND_URL);
+  allowedOrigins.push(process.env.FRONTEND_URL.replace(/\/$/, ''));
 }
 
 if (process.env.PREVIEW_URL) {
@@ -61,11 +61,18 @@ app.use(cors({
   origin: function (origin, callback) {
     // Cho phép requests không có origin (mobile apps, curl, Postman)
     if (!origin) return callback(null, true);
-    if (allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
+
+    try {
+      const hostname = new URL(origin).hostname;
+      // Cho phép nếu nằm trong allowedOrigins HOẶC là bất kỳ domain Vercel nào (*.vercel.app)
+      if (allowedOrigins.includes(origin) || hostname.endsWith('.vercel.app')) {
+        return callback(null, true);
+      }
+    } catch (e) {
+      // Bỏ qua lỗi nếu origin không phải URL hợp lệ
     }
+
+    callback(new Error('Not allowed by CORS'));
   },
   credentials: true,
 }));
