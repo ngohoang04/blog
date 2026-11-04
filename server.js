@@ -53,6 +53,10 @@ if (process.env.FRONTEND_URL) {
   allowedOrigins.push(process.env.FRONTEND_URL);
 }
 
+if (process.env.PREVIEW_URL) {
+  allowedOrigins.push(process.env.PREVIEW_URL);
+}
+
 app.use(cors({
   origin: function (origin, callback) {
     // Cho phép requests không có origin (mobile apps, curl, Postman)
