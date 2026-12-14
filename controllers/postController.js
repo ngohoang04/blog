@@ -1,4 +1,4 @@
-import { Post, User, Category, Tag } from '../models/index.js';
+import { sequelize, Post, User, Category, Tag } from '../models/index.js';
 import { Op } from 'sequelize';
 
 export const getAllPosts = async (req, res, next) => {
@@ -20,6 +20,20 @@ export const getAllPosts = async (req, res, next) => {
       // If includeDrafts=true and user is admin, don't set where.status (so it returns all)
     } else {
       where.status = 'published'; // Public endpoints (homepage) always see published only
+    }
+
+    // Optional keyword search (used by the Stories page search box)
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    if (search) {
+      const pattern = `%${search}%`;
+      where[Op.or] = [
+        { title: { [Op.like]: pattern } },
+        { titleAlt: { [Op.like]: pattern } },
+        { excerpt: { [Op.like]: pattern } },
+        { excerptAlt: { [Op.like]: pattern } },
+        { content: { [Op.like]: pattern } },
+        { contentAlt: { [Op.like]: pattern } }
+      ];
     }
 
     let categoryInclude = { model: Category, through: { attributes: [] } };
@@ -132,6 +146,15 @@ export const updatePost = async (req, res, next) => {
     
     const { title, content, excerpt, thumbnail, status, readTime, category, categories, tags, originalLang, titleAlt, contentAlt, excerptAlt } = req.body;
     await post.update({ title, content, excerpt, thumbnail, status, readTime, originalLang, titleAlt, contentAlt, excerptAlt });
+
+    // Optional: admins can set the displayed publish date (stored as createdAt,
+    // which Sequelize does not let post.update() change).
+    const { publishedAt } = req.body;
+    if (publishedAt && req.user?.role === 'admin') {
+      const date = new Date(publishedAt);
+      if (Number.isNaN(date.getTime())) return res.status(400).json({ message: 'Invalid publishedAt date' });
+      await sequelize.getQueryInterface().bulkUpdate(Post.getTableName(), { createdAt: date }, { id: post.id });
+    }
     
     // Handle category - support both single string and array
     if (category && typeof category === 'string') {
