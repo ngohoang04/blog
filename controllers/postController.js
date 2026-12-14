@@ -1,4 +1,4 @@
-import { Post, User, Category, Tag } from '../models/index.js';
+import { sequelize, Post, User, Category, Tag } from '../models/index.js';
 import { Op } from 'sequelize';
 
 export const getAllPosts = async (req, res, next) => {
@@ -146,6 +146,15 @@ export const updatePost = async (req, res, next) => {
     
     const { title, content, excerpt, thumbnail, status, readTime, category, categories, tags, originalLang, titleAlt, contentAlt, excerptAlt } = req.body;
     await post.update({ title, content, excerpt, thumbnail, status, readTime, originalLang, titleAlt, contentAlt, excerptAlt });
+
+    // Optional: admins can set the displayed publish date (stored as createdAt,
+    // which Sequelize does not let post.update() change).
+    const { publishedAt } = req.body;
+    if (publishedAt && req.user?.role === 'admin') {
+      const date = new Date(publishedAt);
+      if (Number.isNaN(date.getTime())) return res.status(400).json({ message: 'Invalid publishedAt date' });
+      await sequelize.getQueryInterface().bulkUpdate(Post.getTableName(), { createdAt: date }, { id: post.id });
+    }
     
     // Handle category - support both single string and array
     if (category && typeof category === 'string') {
