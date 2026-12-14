@@ -22,6 +22,20 @@ export const getAllPosts = async (req, res, next) => {
       where.status = 'published'; // Public endpoints (homepage) always see published only
     }
 
+    // Optional keyword search (used by the Stories page search box)
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    if (search) {
+      const pattern = `%${search}%`;
+      where[Op.or] = [
+        { title: { [Op.like]: pattern } },
+        { titleAlt: { [Op.like]: pattern } },
+        { excerpt: { [Op.like]: pattern } },
+        { excerptAlt: { [Op.like]: pattern } },
+        { content: { [Op.like]: pattern } },
+        { contentAlt: { [Op.like]: pattern } }
+      ];
+    }
+
     let categoryInclude = { model: Category, through: { attributes: [] } };
     if (req.query.category) {
       // Support both slug (lowercase) and name (capitalized)
